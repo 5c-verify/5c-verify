@@ -41,7 +41,6 @@
       gap: 10px;
       font-weight: 800;
       color: var(--primary);
-      letter-spacing: 0.3px;
     }
     .brand-badge {
       width: 34px; height: 34px; border-radius: 8px;
@@ -68,7 +67,7 @@
       padding: 8px 16px;
       border-radius: 999px;
       font-weight: 700;
-      font-size: 16px;
+      font-size: 15px;
       background: var(--ok-bg);
       color: var(--ok);
     }
@@ -126,7 +125,7 @@
       font-weight: 700;
       cursor: pointer;
     }
-    .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+    .note { font-size: 12px; color: var(--muted); word-break: break-all; }
     .footer {
       background: var(--primary);
       color: #fff;
@@ -149,7 +148,7 @@
 
   <main class="container">
     <div class="status-banner">
-      <div id="statusPill" class="status-pill">កំពុងផ្ទៀងផ្ទាត់...</div>
+      <div id="statusPill" class="status-pill">ត្រៀមផ្ទៀងផ្ទាត់</div>
       <div class="issuer">ចេញដោយ <strong>5C-Professional Engineer Training Center</strong></div>
     </div>
 
@@ -179,7 +178,7 @@
   </main>
 
   <script>
-    const API_URL = "YOUR_APPS_SCRIPT_WEB_APP_URL"; // ប្តូរទៅ URL ពិតរបស់អ្នក
+    const API_URL = "YOUR_APPS_SCRIPT_WEB_APP_URL";
 
     const pill = document.getElementById("statusPill");
     const card = document.getElementById("resultCard");
@@ -212,9 +211,11 @@
 
       const fields = [
         ["លេខកូដ / ID", data.cert_id],
-        ["ឈ្មោះសិក្ខាកាម", data.full_name_kh || data.full_name],
+        ["លេខចុះបញ្ជី", data.cert_number],
+        ["ឈ្មោះសិក្ខាកាម", data.full_name_kh || data.student_name],
         ["ឈ្មោះ (EN)", data.full_name_en],
-        ["វគ្គសិក្សា", data.course_name || data.course],
+        ["វគ្គសិក្សា", data.course_name],
+        ["ក្រុម / ជំនាន់", data.batch_group || data.batch_or_track],
         ["កាលបរិច្ឆេទចេញ", data.issue_date],
         ["ស្ថានភាព", data.status],
         ["PDF Hash", pdfMatchText]
@@ -234,9 +235,14 @@
       if (!cleanId) return;
       certInput.value = cleanId;
       setStatus(true, "កំពុងទាញទិន្នន័យ...");
-      const res = await fetch(`${API_URL}?id=${encodeURIComponent(cleanId)}`);
-      const data = await res.json();
-      renderRecord(data);
+      try {
+        const res = await fetch(`${API_URL}?id=${encodeURIComponent(cleanId)}`);
+        const data = await res.json();
+        renderRecord(data);
+      } catch (err) {
+        card.style.display = "none";
+        setStatus(false, "មិនអាចភ្ជាប់ទៅ API បាន");
+      }
     }
 
     async function sha256File(file) {
@@ -249,18 +255,22 @@
       const file = pdfInput.files[0];
       if (!file) return;
       setStatus(true, "កំពុងគណនា SHA-256...");
-      const hash = await sha256File(file);
-      hashInfo.textContent = "SHA-256: " + hash;
-      const res = await fetch(`${API_URL}?hash=${encodeURIComponent(hash)}`);
-      const data = await res.json();
-      renderRecord(data, data.found ? "ត្រូវគ្នា (ដើម)" : "មិនត្រូវគ្នា");
+      try {
+        const hash = await sha256File(file);
+        hashInfo.textContent = "SHA-256: " + hash;
+        const res = await fetch(`${API_URL}?hash=${encodeURIComponent(hash)}`);
+        const data = await res.json();
+        renderRecord(data, data.found ? "ត្រូវគ្នា (ដើម)" : "មិនត្រូវគ្នា");
+      } catch (err) {
+        card.style.display = "none";
+        setStatus(false, "មិនអាចផ្ទៀងផ្ទាត់ PDF បាន");
+      }
     }
 
     document.getElementById("btnId").addEventListener("click", () => verifyById(certInput.value));
     document.getElementById("btnPdf").addEventListener("click", verifyByPdf);
 
-    const params = new URLSearchParams(location.search);
-    const idFromUrl = params.get("id");
+    const idFromUrl = new URLSearchParams(location.search).get("id");
     if (idFromUrl) verifyById(idFromUrl);
   </script>
 </body>
