@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5C VERIFY — ផ្ទៀងផ្ទាត់វិញ្ញាប័ណ្ណបត្រ</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 0; background: #f4f7fb; color: #162238; }
+    header { background: #fff; border-bottom: 1px solid #e2e8f0; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    .brand { font-weight: 700; font-size: 20px; color: #0b4f8a; }
+    .hero { max-width: 820px; margin: 40px auto; background: #fff; padding: 36px; border-radius: 12px; box-shadow: 0 6px 24px rgba(0,0,0,0.06); }
+    .btn { background: #0b4f8a; color: #fff; border: none; padding: 12px 20px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+    .row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+    input[type="text"] { flex: 1; min-width: 240px; padding: 11px 14px; border: 1px solid #cbd5e1; border-radius: 8px; }
+    .result { margin-top: 24px; padding: 18px; border-radius: 10px; display: none; }
+    .ok { background: #ecfdf5; border: 1px solid #10b981; }
+    .warn { background: #fef2f2; border: 1px solid #ef4444; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">5C VERIFY — ថ្នាលផ្ទៀងផ្ទាត់វិញ្ញាប័ណ្ណបត្រ</div>
+    <small>5C-Professional Engineer Training Center</small>
+  </header>
+
+  <main class="hero">
+    <h1>ពិនិត្យ និងបញ្ជាក់ភាពត្រឹមត្រូវនៃវិញ្ញាបនបត្រ</h1>
+    <p>បង្ហោះឯកសារ PDF ដើម្បីផ្ទៀងផ្ទាត់ Hash ឬបញ្ចូលលេខកូដ Certificate ID ពី QR Code។</p>
+
+    <div class="row">
+      <input type="file" id="pdfInput" accept="application/pdf" />
+      <button class="btn" onclick="verifyByPdf()">បង្ហោះឯកសារដើម្បីផ្ទៀងផ្ទាត់</button>
+    </div>
+
+    <div class="row">
+      <input type="text" id="idInput" placeholder="ឧ. 5C-INT-DRF-2026-G01-0001" />
+      <button class="btn" onclick="verifyById()">ផ្ទៀងផ្ទាត់តាម ID</button>
+    </div>
+
+    <div id="resultBox" class="result"></div>
+  </main>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbw8Ld-WsBz35VZnP1TD0UXZq5IPI_De2JqwOUmsoAVsDIIAzmgc8JoTPJI2hn1cFbc/exec';
+
+    async function sha256File(file) {
+      const buf = await file.arrayBuffer();
+      const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+      return Array.from(new Uint8Array(hashBuf))
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    async function verifyByPdf() {
+      const file = document.getElementById('pdfInput').files[0];
+      if (!file) return alert('សូមជ្រើសរើស file PDF ជាមុន');
+      const hash = await sha256File(file);
+      queryApi(`?hash=${encodeURIComponent(hash)}`);
+    }
+
+    function verifyById() {
+      const id = document.getElementById('idInput').value.trim();
+      if (!id) return alert('សូមបញ្ចូល Certificate ID');
+      queryApi(`?id=${encodeURIComponent(id)}`);
+    }
+
+    async function queryApi(qs) {
+      const box = document.getElementById('resultBox');
+      box.style.display = 'block';
+      box.className = 'result';
+      box.innerHTML = 'កំពុងផ្ទៀងផ្ទាត់...';
+
+      try {
+        const res = await fetch(API_URL + qs);
+        const data = await res.json();
+
+        if (!data.found) {
+          box.className = 'result warn';
+          box.innerHTML = '<strong>មិនអាចបញ្ជាក់បាន</strong> — រកមិនឃើញវិញ្ញាប័ណ្ណបត្រ ឬឯកសារត្រូវបានកែប្រែ។';
+          return;
+        }
+
+        const isValid = data.status === 'VALID' && (data.hash_verified === null || data.hash_verified === true);
+        box.className = isValid ? 'result ok' : 'result warn';
+        box.innerHTML = `
+          <strong>ស្ថានភាព៖ ${data.status}</strong><br/>
+          ឈ្មោះសិក្ខាកាម៖ ${data.student_name}<br/>
+          វគ្គសិក្សា៖ ${data.course_name} (${data.batch_or_track || '-'})<br/>
+          លេខកូដ៖ ${data.cert_id}<br/>
+          កាលបរិច្ឆេទចេញ៖ ${data.issue_date}<br/>
+          ${data.hash_verified !== null ? `ការផ្ទៀងផ្ទាត់ PDF Hash៖ ${data.hash_verified ? 'ត្រូវគ្នា (ដើម)' : 'មិនត្រូវគ្នា (អាចត្រូវបានកែ)'}` : ''}
+        `;
+      } catch (e) {
+        box.className = 'result warn';
+        box.innerHTML = 'មានបញ្ហាបណ្តាញពេលភ្ជាប់ទៅប្រព័ន្ធផ្ទៀងផ្ទាត់។';
+      }
+    }
+
+    const urlId = new URLSearchParams(location.search).get('id');
+    if (urlId) {
+      document.getElementById('idInput').value = urlId;
+      verifyById();
+    }
+  </script>
+</body>
+</html>
